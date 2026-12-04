@@ -121,6 +121,7 @@ table.data th { color: var(--rouge); font-weight: 600; }
   border: 1px solid var(--line);
 }
 .badge.ok { background: #fdeef1; border-color: var(--rouge-soft); color: var(--warn); }
+.badge.err { background: #fde8ea; border-color: var(--rouge-soft); color: var(--warn); }
 .badge.lock { background: #fff3e6; border-color: #e0c8a0; }
 
 form.inline label {

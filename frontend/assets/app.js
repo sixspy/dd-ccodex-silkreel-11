@@ -499,6 +499,180 @@
     reload();
   }
 
+  async function colorPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    loadMetaStepbar();
+    const err = document.getElementById("page-err");
+    const orders = document.getElementById("order-list");
+    async function reload() {
+      try {
+        const rows = await api("/api/color-orders");
+        if (orders) {
+          orders.innerHTML = "";
+          orders.appendChild(
+            renderTable(
+              [
+                { key: "order_code", label: "对色单" },
+                { key: "batch_code", label: "色丝批号" },
+                { key: "shade", label: "色谱" },
+                { key: "color_std", label: "色标" },
+                {
+                  key: "matched",
+                  label: "对色",
+                  render: (r) => (r.matched ? "已对色" : "待对色"),
+                },
+              ],
+              rows
+            )
+          );
+          rows.forEach((r) => {
+            if (r.matched) return;
+            const btn = el("button", { className: "btn ghost", text: "对色齐套" });
+            btn.addEventListener("click", async () => {
+              try {
+                await api("/api/color-orders/" + r.id + "/match", {
+                  method: "POST",
+                  body: { verdict: "对色齐套" },
+                });
+                reload();
+              } catch (e) {
+                flash(err, e.message, "err");
+              }
+            });
+            orders.appendChild(btn);
+          });
+        }
+      } catch (e) {
+        flash(err, e.message, "err");
+      }
+    }
+    const bForm = document.getElementById("color-batch-form");
+    if (bForm) {
+      bForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(bForm);
+        try {
+          await api("/api/color-batches", {
+            method: "POST",
+            body: {
+              batch_code: fd.get("batch_code"),
+              shade: fd.get("shade"),
+              note: fd.get("note") || "",
+            },
+          });
+          bForm.reset();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+    const oForm = document.getElementById("color-order-form");
+    if (oForm) {
+      oForm.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(oForm);
+        try {
+          await api("/api/color-orders", {
+            method: "POST",
+            body: {
+              order_code: fd.get("order_code"),
+              batch_id: parseInt(fd.get("batch_id"), 10),
+              color_std: fd.get("color_std"),
+              note: "",
+            },
+          });
+          oForm.reset();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+    reload();
+  }
+
+  async function joinPage() {
+    if (!requireAuth()) return;
+    paintUserBar();
+    loadMetaStepbar();
+    const err = document.getElementById("page-err");
+    const board = document.getElementById("join-board");
+    const list = document.getElementById("join-list");
+    async function reload() {
+      try {
+        const b = await api("/api/join-board");
+        if (board) {
+          board.innerHTML = "";
+          const table = renderTable(
+            [
+              { key: "batch_code", label: "色丝批号" },
+              { key: "shade", label: "色谱" },
+              { key: "matched_orders", label: "已对色单" },
+              { key: "join_count", label: "已拼筒" },
+              { key: "status_label", label: "可拼状态" },
+            ],
+            b.rows || []
+          );
+          // 按服务端口径给状态上色：未对色一律红，禁止页面自刷假绿。
+          const tbody = table.querySelector("tbody");
+          (b.rows || []).forEach((row, i) => {
+            const tr = tbody.children[i];
+            if (!tr) return;
+            const cell = tr.children[4];
+            if (!cell) return;
+            cell.className = "badge " + (row.tone === "ok" ? "ok" : "err");
+            cell.textContent = row.status_label;
+          });
+          board.appendChild(table);
+        }
+        const rows = await api("/api/join-ledgers");
+        if (list) {
+          list.innerHTML = "";
+          list.appendChild(
+            renderTable(
+              [
+                { key: "join_code", label: "拼筒主键" },
+                { key: "batch_code", label: "色丝批号" },
+                { key: "order_code", label: "对色单" },
+                { key: "color_std", label: "色标" },
+                { key: "formal", label: "正式" },
+              ],
+              rows
+            )
+          );
+        }
+      } catch (e) {
+        flash(err, e.message, "err");
+      }
+    }
+    const form = document.getElementById("join-form");
+    if (form) {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(form);
+        const orderId = fd.get("match_order_id");
+        try {
+          await api("/api/join-ledgers", {
+            method: "POST",
+            body: {
+              join_code: fd.get("join_code"),
+              batch_id: parseInt(fd.get("batch_id"), 10),
+              match_order_id: orderId ? parseInt(orderId, 10) : null,
+              color_std: fd.get("color_std") || "",
+            },
+          });
+          form.reset();
+          reload();
+        } catch (e) {
+          flash(err, e.message, "err");
+        }
+      });
+    }
+    reload();
+  }
+
   function markNav() {
     const path = window.location.pathname.split("/").pop() || "";
     document.querySelectorAll(".hnav a").forEach((a) => {
@@ -514,6 +688,8 @@
   else if (page === "cocoon") cocoonPage();
   else if (page === "cook") cookPage();
   else if (page === "denier") denierPage();
+  else if (page === "color") colorPage();
+  else if (page === "join") joinPage();
   else if (page === "skein") skeinPage();
   else if (page === "stubs") stubsPage();
 })();

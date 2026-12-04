@@ -30,3 +30,20 @@ def auth(client):
     assert r.status_code == 200, r.text
     token = r.json()["token"]
     return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture()
+def color_ids(client, auth):
+    """silkreel-11 夹具：未对色批/单与已对色批/单。"""
+    batches = {
+        b["batch_code"]: b["id"] for b in client.get("/api/color-batches", headers=auth).json()
+    }
+    orders = {
+        o["order_code"]: o["id"] for o in client.get("/api/color-orders", headers=auth).json()
+    }
+    return {
+        "unmatched_batch": batches["色丝-甲-01"],
+        "unmatched_order": orders["对色-甲-01"],
+        "matched_batch": batches["色丝-乙-01"],
+        "matched_order": orders["对色-乙-01"],
+    }

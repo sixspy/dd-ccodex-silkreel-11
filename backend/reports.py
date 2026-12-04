@@ -2,19 +2,19 @@
 from __future__ import annotations
 
 from backend import (
+    bath_stub,
     bobbin_flow,
     cocoon_flow,
     cohesion_flow,
     cook_flow,
     denier_seal_flow,
     denier_stub,
-    bath_stub,
+    join_ledger_flow,
     ship_flow,
     skein_flow,
     store,
 )
 from backend.silk_rules import process_steps, warehouse_slots
-
 
 def pipeline_health(conn) -> list[dict]:
     batches = cocoon_flow.list_batches(conn)
@@ -54,12 +54,25 @@ def dashboard(conn) -> dict:
         "cohesion": cohesion_flow.check_board(conn),
         "skein": skein_flow.lot_board(conn),
         "ship": ship_flow.ship_board(conn),
+        "color": _color_summary(conn),
         "pipeline": pipeline_health(conn),
         "stubs": {
             "denier_meter": denier_stub.read(conn),
             "cook_bath": bath_stub.read(conn),
         },
         "warehouse_slots_free": _free_slots(conn),
+    }
+
+
+def _color_summary(conn) -> dict:
+    """色丝对色/拼筒看板摘要：禁拼批数按服务端口径统计。"""
+    board = join_ledger_flow.join_board(conn)
+    rows = board.get("rows", [])
+    return {
+        "batch_total": len(rows),
+        "joinable": sum(1 for r in rows if r["joinable"]),
+        "blocked": sum(1 for r in rows if not r["joinable"]),
+        "rows": rows[:40],
     }
 
 

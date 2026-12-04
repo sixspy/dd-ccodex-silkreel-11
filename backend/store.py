@@ -209,6 +209,44 @@ CREATE TABLE IF NOT EXISTS stub_cook_bath (
   last_temp_c REAL,
   updated_at TEXT
 );
+
+-- silkreel-11：色丝批号 → 对色单 → 拼筒台账
+CREATE TABLE IF NOT EXISTS color_silk_batches (
+  id INTEGER PRIMARY KEY,
+  batch_code TEXT NOT NULL UNIQUE,
+  shade TEXT NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS color_match_orders (
+  id INTEGER PRIMARY KEY,
+  order_code TEXT NOT NULL UNIQUE,
+  batch_id INTEGER NOT NULL REFERENCES color_silk_batches(id),
+  color_std TEXT NOT NULL,
+  matched INTEGER NOT NULL DEFAULT 0,
+  verdict TEXT NOT NULL DEFAULT '待对色',
+  matched_at TEXT DEFAULT '',
+  operator TEXT DEFAULT '',
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS join_ledgers (
+  id INTEGER PRIMARY KEY,
+  join_code TEXT NOT NULL UNIQUE,
+  batch_id INTEGER NOT NULL REFERENCES color_silk_batches(id),
+  match_order_id INTEGER REFERENCES color_match_orders(id),
+  color_std TEXT NOT NULL DEFAULT '',
+  formal INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  operator TEXT DEFAULT ''
+);
+
+-- 对色单号与拼筒主键同窗：一张对色单只认一条正式拼筒
+CREATE UNIQUE INDEX IF NOT EXISTS ux_join_formal_order
+  ON join_ledgers(batch_id, match_order_id)
+  WHERE formal = 1 AND match_order_id IS NOT NULL;
 """
 
 
@@ -313,6 +351,7 @@ def load_seed(conn: sqlite3.Connection) -> None:
                 cs["created_at"],
             ),
         )
+    _load_color_seed(conn, data)
     conn.execute(
         "INSERT OR IGNORE INTO stub_denier_meter(id, linked, last_denier, updated_at) VALUES (1,0,NULL,NULL)"
     )
@@ -320,6 +359,43 @@ def load_seed(conn: sqlite3.Connection) -> None:
         "INSERT OR IGNORE INTO stub_cook_bath(id, linked, last_temp_c, updated_at) VALUES (1,0,NULL,NULL)"
     )
     conn.commit()
+
+
+def _load_color_seed(conn: sqlite3.Connection, data: dict[str, Any]) -> None:
+    """silkreel-11 色丝批号与对色单种子。"""
+    if not data.get("color_batches") and not data.get("color_match_orders"):
+        return
+    if fetchone(conn, "SELECT id FROM color_silk_batches LIMIT 1"):
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    code_to_id: dict[str, int] = {}
+    for b in data.get("color_batches", []):
+        cur = conn.execute(
+            "INSERT INTO color_silk_batches(batch_code, shade, note, created_at) VALUES (?,?,?,?)",
+            (b["batch_code"], b["shade"], b.get("note", ""), b.get("created_at", now)),
+        )
+        code_to_id[b["batch_code"]] = cur.lastrowid
+    for o in data.get("color_match_orders", []):
+        bid = code_to_id.get(o["batch_code"])
+        if bid is None:
+            continue
+        conn.execute(
+            """INSERT INTO color_match_orders(
+                 order_code, batch_id, color_std, matched, verdict,
+                 matched_at, operator, note, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (
+                o["order_code"],
+                bid,
+                o["color_std"],
+                1 if o.get("matched") else 0,
+                "对色齐套" if o.get("matched") else "待对色",
+                o.get("matched_at", now if o.get("matched") else ""),
+                o.get("operator", ""),
+                o.get("note", ""),
+                o.get("created_at", now),
+            ),
+        )
 
 
 def bootstrap(path: Path | None = None) -> sqlite3.Connection:

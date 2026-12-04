@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>色丝对色 · 缫丝煮茧台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body data-page="color">
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">色丝<em>批号对色</em></div>
+      <div><span id="userbar" class="muted"></span><button id="logout-btn" class="btn ghost" type="button">退出</button></div>
+    </div>
+    <nav class="hnav">
+      <a href="/index.html">总览</a>
+      <a href="/cocoon.html">茧批分拣</a>
+      <a href="/cook.html">煮茧场次</a>
+      <a href="/denier.html">纤度封存</a>
+      <a href="/color.html">色丝对色</a>
+      <a href="/join.html">拼筒台账</a>
+      <a href="/skein.html">丝绞发运</a>
+      <a href="/stubs.html">外设空桩</a>
+    </nav>
+    <div id="stepbar" class="stepbar"></div>
+    <div id="page-err"></div>
+    <div class="card">
+      <h2>色丝批号</h2>
+      <form id="color-batch-form" class="inline">
+        <label>色丝批号</label><input name="batch_code" required />
+        <label>色谱</label><input name="shade" required />
+        <label>备注</label><input name="note" />
+        <button class="btn" type="submit">登记批号</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>对色单（未对色禁拼筒）</h2>
+      <form id="color-order-form" class="inline">
+        <label>对色单号</label><input name="order_code" required />
+        <label>色丝批 ID</label><input name="batch_id" type="number" />
+        <label>色标</label><input name="color_std" required />
+        <button class="btn" type="submit">开对色单</button>
+      </form>
+      <div id="order-list" style="margin-top:12px;"></div>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

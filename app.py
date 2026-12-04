@@ -1,6 +1,7 @@
 """silkreel · 缫丝煮茧纤度封存与丝绞发运台。"""
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
@@ -13,10 +14,12 @@ from backend import (
     bobbin_flow,
     cocoon_flow,
     cohesion_flow,
+    color_match_flow,
     cook_flow,
     denier_seal_flow,
     denier_stub,
     identity,
+    join_ledger_flow,
     mutex,
     policy,
     reports,
@@ -31,17 +34,33 @@ FRONTEND = ROOT / "frontend"
 
 app = FastAPI(title="silkreel", version="1.0.0")
 _CONN = None
+_LOCAL = threading.local()
+
+
+def _prepare(conn) -> None:
+    identity.ensure_demo_staff(conn)
+    denier_stub.ensure(conn)
+    bath_stub.ensure(conn)
+    conn.commit()
 
 
 def db():
+    """每线程一条连接（同库文件）：并发写口由 SQLite 锁与业务互斥兜底。"""
     global _CONN
     if _CONN is None:
-        _CONN = store.bootstrap()
-        identity.ensure_demo_staff(_CONN)
-        denier_stub.ensure(_CONN)
-        bath_stub.ensure(_CONN)
-        _CONN.commit()
-    return _CONN
+        conn = store.bootstrap()
+        _prepare(conn)
+        _CONN = conn
+        _LOCAL.conn = conn
+        _LOCAL.gen = _CONN
+        return conn
+    if getattr(_LOCAL, "gen", None) is not _CONN:
+        conn = store.open_db()
+        _prepare(conn)
+        _LOCAL.conn = conn
+        _LOCAL.gen = _CONN
+        return conn
+    return _LOCAL.conn
 
 
 @app.on_event("startup")
@@ -516,6 +535,120 @@ def api_patch_bath(body: StubPatch, authorization: str | None = Header(default=N
 @app.get("/api/health")
 def api_health():
     return {"ok": True, "product": "silkreel"}
+
+
+# ---------- silkreel-11：色丝对色与拼筒 ----------
+class ColorBatchBody(BaseModel):
+    batch_code: str
+    shade: str
+    note: str = ""
+
+
+class ColorOrderBody(BaseModel):
+    order_code: str
+    batch_id: int
+    color_std: str
+    note: str = ""
+
+
+class ColorMatchBody(BaseModel):
+    verdict: str = "对色齐套"
+
+
+class JoinBody(BaseModel):
+    join_code: str
+    batch_id: int
+    match_order_id: int | None = None
+    color_std: str = ""
+
+
+@app.get("/api/color-batches")
+def api_color_batches(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    return color_match_flow.list_batches(db())
+
+
+@app.post("/api/color-batches")
+def api_create_color_batch(
+    body: ColorBatchBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    try:
+        return color_match_flow.create_batch(
+            db(),
+            batch_code=body.batch_code,
+            shade=body.shade,
+            note=body.note,
+            actor=user["login_name"],
+        )
+    except Exception as e:
+        raise map_err(e) from e
+
+
+@app.get("/api/color-orders")
+def api_color_orders(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    return color_match_flow.list_orders(db())
+
+
+@app.post("/api/color-orders")
+def api_create_color_order(
+    body: ColorOrderBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    try:
+        return color_match_flow.create_order(
+            db(),
+            order_code=body.order_code,
+            batch_id=body.batch_id,
+            color_std=body.color_std,
+            note=body.note,
+            actor=user["login_name"],
+        )
+    except Exception as e:
+        raise map_err(e) from e
+
+
+@app.post("/api/color-orders/{order_id}/match")
+def api_match_color_order(
+    order_id: int, body: ColorMatchBody, authorization: str | None = Header(default=None)
+):
+    user = actor_from(authorization, write=True)
+    try:
+        return color_match_flow.match_order(
+            db(), order_id, verdict=body.verdict, actor=user["login_name"]
+        )
+    except Exception as e:
+        raise map_err(e) from e
+
+
+@app.get("/api/join-ledgers")
+def api_join_ledgers(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    return join_ledger_flow.list_ledgers(db())
+
+
+@app.get("/api/join-board")
+def api_join_board(authorization: str | None = Header(default=None)):
+    actor_from(authorization)
+    return join_ledger_flow.join_board(db())
+
+
+@app.post("/api/join-ledgers")
+def api_create_join(body: JoinBody, authorization: str | None = Header(default=None)):
+    user = actor_from(authorization, write=True)
+    try:
+        return join_ledger_flow.create_join(
+            db(),
+            join_code=body.join_code,
+            batch_id=body.batch_id,
+            match_order_id=body.match_order_id,
+            color_std=body.color_std,
+            actor=user["login_name"],
+        )
+    except Exception as e:
+        raise map_err(e) from e
+
 
 
 @app.get("/")

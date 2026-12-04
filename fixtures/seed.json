@@ -68,5 +68,33 @@
       "recorded_at": "2026-04-01T03:10:00+00:00"
     }
   ],
-  "cook_sessions": []
+  "cook_sessions": [],
+  "color_batches": [
+    {
+      "batch_code": "色丝-甲-01",
+      "shade": "绛红",
+      "note": "本批待对色"
+    },
+    {
+      "batch_code": "色丝-乙-01",
+      "shade": "藕荷",
+      "note": "对色齐套批"
+    }
+  ],
+  "color_match_orders": [
+    {
+      "order_code": "对色-甲-01",
+      "batch_code": "色丝-甲-01",
+      "color_std": "绛红-标准样",
+      "matched": 0,
+      "note": "未对色：不得拼筒"
+    },
+    {
+      "order_code": "对色-乙-01",
+      "batch_code": "色丝-乙-01",
+      "color_std": "藕荷-标准样",
+      "matched": 1,
+      "note": "已对色齐套"
+    }
+  ]
 }
